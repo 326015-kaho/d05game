@@ -375,6 +375,51 @@
       padding: 1px 8px;
       border-radius: 999px;
     }
+
+    /* ポイント交換前の確認画面 */
+    .confirm-modal {
+      position: absolute;
+      inset: 16px;
+      background-color: rgba(255, 255, 255, 0.98);
+      border: 2px solid #cbd5e1;
+      border-radius: 18px;
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.14);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      z-index: 30;
+    }
+    .confirm-modal h3 {
+      margin: 0 0 8px 0;
+      font-size: 1.1rem;
+      color: #0f172a;
+    }
+    .confirm-modal p {
+      margin: 0 0 16px 0;
+      font-size: 0.9rem;
+      line-height: 1.55;
+      color: #475569;
+    }
+    .confirm-actions {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+    }
+    .btn-cancel {
+      background-color: #f1f5f9;
+      color: #334155;
+      border: 1px solid #cbd5e1;
+      border-radius: 999px;
+      padding: 9px 22px;
+      font-size: 0.95rem;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    .btn-cancel:hover {
+      background-color: #e2e8f0;
+    }
   </style>
 </head>
 <body>
@@ -405,6 +450,16 @@
         <div class="fish-select-grid" id="fishSelectGrid"></div>
         <div class="shop-message" id="shopMessage"></div>
         <button class="btn" id="startBtn" style="padding: 9px 28px; font-size: 0.98rem;">この魚でスタート</button>
+
+        <!-- 交換確認画面 -->
+        <div class="confirm-modal hidden" id="confirmModal" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+          <h3 id="confirmTitle">ポイントを交換しますか？</h3>
+          <p id="confirmMessage"></p>
+          <div class="confirm-actions">
+            <button class="btn-cancel" id="confirmNoBtn" type="button">やめる</button>
+            <button class="btn" id="confirmYesBtn" type="button" style="padding: 9px 24px; font-size: 0.95rem;">交換する</button>
+          </div>
+        </div>
       </div>
 
       <!-- 終了画面 -->
@@ -488,6 +543,10 @@
     const startBtn = document.getElementById("startBtn");
     const retryBtn = document.getElementById("retryBtn");
     const changeFishBtn = document.getElementById("changeFishBtn");
+    const confirmModal = document.getElementById("confirmModal");
+    const confirmMessage = document.getElementById("confirmMessage");
+    const confirmYesBtn = document.getElementById("confirmYesBtn");
+    const confirmNoBtn = document.getElementById("confirmNoBtn");
     const upBtn = document.getElementById("upBtn");
     const downBtn = document.getElementById("downBtn");
     const leftBtn = document.getElementById("leftBtn");
@@ -623,9 +682,23 @@
     let totalPoints = 0;
     let unlockedFishIds = ["clownfish", "speedfish", "pufferfish"];
     let selectedFish = FISH_TYPES[0];
+    let pendingUnlockFish = null; // 交換確認中の魚
     let shieldActive = false;
     let pearlStreak = 0;
     let chestSpawnedThisGame = false; // 1回のゲームで宝箱が出たかどうかの管理
+
+    // 交換確認画面を開く関数
+    function openConfirmModal(fish) {
+      pendingUnlockFish = fish;
+      confirmMessage.innerHTML = `<strong>「${fish.name}」</strong>を <strong>${fish.cost} Pt</strong> で交換しますか？<br>（交換後の残り：${totalPoints - fish.cost} Pt）`;
+      confirmModal.classList.remove("hidden");
+    }
+
+    // 交換確認画面を閉じる関数
+    function closeConfirmModal() {
+      pendingUnlockFish = null;
+      confirmModal.classList.add("hidden");
+    }
 
     // キャラクター選択カードを描画する関数（ポイント交換機能付き）
     function renderFishSelector() {
@@ -649,12 +722,7 @@
             selectedFish = fish;
             renderFishSelector();
           } else if (totalPoints >= fish.cost) {
-            totalPoints -= fish.cost;
-            unlockedFishIds.push(fish.id);
-            selectedFish = fish;
-            shopMessage.style.color = "#0284c7";
-            shopMessage.textContent = `「${fish.name}」と交換して仲間にしました！`;
-            renderFishSelector();
+            openConfirmModal(fish);
           } else {
             shopMessage.style.color = "#dc2626";
             shopMessage.textContent = `ポイントが足りません（あと ${fish.cost - totalPoints} Pt必要です）`;
@@ -664,6 +732,24 @@
       });
     }
     renderFishSelector();
+
+    confirmYesBtn.addEventListener("click", () => {
+      if (!pendingUnlockFish) return;
+      const fish = pendingUnlockFish;
+      if (totalPoints >= fish.cost && !unlockedFishIds.includes(fish.id)) {
+        totalPoints -= fish.cost;
+        unlockedFishIds.push(fish.id);
+        selectedFish = fish;
+        shopMessage.style.color = "#0284c7";
+        shopMessage.textContent = `「${fish.name}」と交換して仲間にしました！`;
+      }
+      closeConfirmModal();
+      renderFishSelector();
+    });
+
+    confirmNoBtn.addEventListener("click", () => {
+      closeConfirmModal();
+    });
 
     // 難易度に応じた設定値を返す関数
     function getDifficultySettings() {
@@ -1104,6 +1190,7 @@
     retryBtn.addEventListener("click", startGame);
     changeFishBtn.addEventListener("click", () => {
       shopMessage.textContent = "";
+      closeConfirmModal();
       renderFishSelector();
       endOverlay.classList.add("hidden");
       startOverlay.classList.remove("hidden");
